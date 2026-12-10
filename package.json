@@ -1,0 +1,73 @@
+{
+  "name": "dsh-purge-changer",
+  "version": "0.2.2",
+  "private": true,
+  "license": "MIT",
+  "description": "Adds a purge agent preset whose persona takes over the system prompt, and copies any session with its full history into the mode you pick, replacing only the system prompt. · 新增「破甲模式」预设（persona 独占 system prompt）；会话右键可把完整历史复制到任一模式，只替换 system prompt。",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./assets/icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "README.md",
+    "LICENSE",
+    "assets",
+    "cordis.patch.yml",
+    "index.js",
+    "client.js",
+    "src",
+    "persona",
+    "templates",
+    "locale",
+    "docs",
+    "scripts"
+  ],
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "agent-preset",
+    "persona",
+    "session",
+    "mode",
+    "system-prompt",
+    "copy",
+    "context-menu"
+  ],
+  "author": "LZ-jun",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LZ-jun/dsh-purge-changer.git"
+  },
+  "homepage": "https://github.com/LZ-jun/dsh-purge-changer#readme",
+  "bugs": {
+    "url": "https://github.com/LZ-jun/dsh-purge-changer/issues"
+  },
+  "icon": "assets/icon.svg",
+  "scripts": {
+    "build": "node scripts/build-patch.mjs",
+    "verify": "node scripts/verify.mjs",
+    "test": "node scripts/verify.mjs && node scripts/smoke.mjs && node scripts/smoke-client.mjs"
+  }
+}

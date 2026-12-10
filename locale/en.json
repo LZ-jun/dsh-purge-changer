@@ -1,0 +1,12 @@
+{
+  "meta": {
+    "title": "Purge mode and mode handoff",
+    "description": "Adds the Purge agent preset, whose persona takes over the system prompt, and a session context menu that copies a chat with its full history into any mode, replacing only the system prompt. Disabling or removing the bundle removes both.",
+    "detail": "docs/DETAIL.md"
+  },
+  "plugin": {
+    "name": "Purge mode handoff",
+    "menu": "New chat in mode",
+    "settings": "Purge mode"
+  }
+}

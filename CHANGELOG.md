@@ -1,0 +1,48 @@
+# 变更记录
+
+## 0.2.2 — 2026-12-10
+
+- `resolve()` 全包 try/catch：抛错不再让菜单停在上一帧（那正是「永远正在读取」的外观）。
+- 失败时 `menus.notify` 弹一条提示，肉眼看得到原因；菜单项带 `[v0.2.2]` 版本标记。
+- 6 秒看门狗：任何通道都不回，也强制离开 loading。
+- 新增命令 `/mode-copy <模式> [--keep-old]`：宿主侧直接执行复制，完全不依赖右键菜单与 HTTP 路由，
+  是菜单失灵时的可靠路径。
+
+
+## 0.2.1 — 2026-12-10
+
+修「一直停在正在读取模式」：
+
+- 客户端改成显式状态机（idle / loading / ready / error），**失败后不再随每次开菜单回到 loading**；
+  之前 `resolve()` 每次都调 `refresh()`，把状态重置成 loading，于是菜单永远显示加载中。
+- 两条通道都带超时：官方 remote 1.5s、HTTP 2.5s；任何一条返回就结束加载态。
+- 顺序改为 **官方 remote 优先**（`ctx.remote.agentPresets.list()`，与宿主模式选择器同一条通道），HTTP 兜底。
+- 失败时菜单直接显示原因，并给一个「重试」项。
+- 宿主侧改用 `ctx.inject(['connection'], …)` 等 `connection` 就绪再注册路由：
+  启动早期直接取会拿到 undefined，路由就永远不注册，浏览器请求落进 SPA fallback。
+- 新增 `scripts/smoke-client.mjs`：假 window/React/fetch/remote 装载客户端，覆盖
+  remote 就绪、HTTP 兜底、双通道失败不再卡加载、重试项。
+
+
+## 0.2.0 — 2026-12-10
+
+语义修正：右键不再是「新建空白对话」，而是**复制选中会话并换模式**。
+
+- 读源会话事件（sessionQuery → sessionPersistence 退路）；
+- `src/host/seed.js` 构造历史 seed（等价宿主 buildForkSeed：前缀 + inherited marker + 未闭合回合 closers）；
+- `agents.create({ seed, inheritedEventCount, meta.isSeeded })` 建复制体，`setup` 里 mount 目标模式；
+- 落盘复核（detached 重试 3 次）通过后才归档原会话；
+- 路由 `/copy`，保留 `/spawn` 兼容别名；
+- 模式清单改走官方客户端通道 `ctx.remote.agentPresets.list()`（与宿主自带的模式选择器同一条路），
+  HTTP `/modes` 只作备份；取不到时菜单直接显示失败原因，不再显示成「当前没有可用模式」；
+- 空列表自动重试一次（宿主启动瞬间预设行可能还没注册完）；
+
+## 0.1.0 — 2026-12-10
+
+首个版本。
+
+- bundle 声明预设 `purge`（破甲模式），`persona.complete: true` 独占 system prompt；
+- 宿主插件注册 `/api/purge-changer/modes` 与 `/api/purge-changer/spawn`；
+- 客户端在会话列表行与会话标题菜单挂「用模式新建对话」子菜单；
+- 新建会话走 `agents.create` + `agentPresets.mount`，随后归档旧会话并切到新会话；
+- 安装即出现、停用/卸载即消失（实测 plugin rows 220 → 218 → 220）。

@@ -1,0 +1,12 @@
+{
+  "meta": {
+    "title": "破甲模式与模式换乘",
+    "description": "新增「破甲模式」预设（persona 独占 system prompt）；会话右键「复制到模式…」可带完整历史复制到任一模式，只替换 system prompt，原会话归档。停用或卸载后预设与菜单一起消失。",
+    "detail": "docs/DETAIL.md"
+  },
+  "plugin": {
+    "name": "破甲模式换乘",
+    "menu": "用模式新建对话",
+    "settings": "破甲模式"
+  }
+}

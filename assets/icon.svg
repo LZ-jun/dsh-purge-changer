@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Purge mode handoff">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#1b1e24"/>
+  <path d="M14 23h20" stroke="#e6573f" stroke-width="4" stroke-linecap="round"/>
+  <path d="M30 15l9 8-9 8" fill="none" stroke="#e6573f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M50 41H30" stroke="#f2f4f8" stroke-width="4" stroke-linecap="round"/>
+  <path d="M34 33l-9 8 9 8" fill="none" stroke="#f2f4f8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
