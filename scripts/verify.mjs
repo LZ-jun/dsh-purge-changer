@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import YAML from '../vendor/yaml/dist/index.js'
+import { composePersona } from './persona.mjs'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const problems = []
@@ -41,9 +42,9 @@ const personaCfg = personaRow?.config ?? {}
 note(personaCfg.complete === true, 'persona.complete', String(personaCfg.complete))
 note(personaCfg.includeRuntimeContext === true, 'persona.includeRuntimeContext', String(personaCfg.includeRuntimeContext))
 
-const personaSrc = readFileSync(join(root, 'persona', 'purge.md'), 'utf8')
-const body = personaSrc.split(/\n---\n/).pop().trim()
-note(personaCfg.prefix?.trim() === body, 'persona 正文逐字节一致', `${personaCfg.prefix?.trim().length} / ${body.length}`)
+const body = composePersona(root)
+note(personaCfg.prefix?.trim() === body.trim(), 'persona 正文逐字节一致', `${personaCfg.prefix?.trim().length} / ${body.length}`)
+note(!/\{\{/.test(personaCfg.prefix ?? ''), '正文无未转义的 {{ 插值')
 
 const hostRow = rows.find(r => r.id === 'purge-changer')
 note(hostRow?.name === 'dsh-purge-changer', '宿主插件行 name', String(hostRow?.name))

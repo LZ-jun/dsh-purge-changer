@@ -75,6 +75,19 @@ to clean up.
 也可以把仓库当作本地 bundle 安装（`dsh.bundle.patch` 指向仓库根的 `cordis.patch.yml`）。
 要求：DSH 自带 Web UI，Node ≥ 22。
 
+## 破甲模式的提示词分层
+
+`persona/` 下三份文件，按 dsh-purge 的顺序拼进同一个 complete section：
+
+| 层 | 文件 | 作用 | 关闭方式 |
+| --- | --- | --- | --- |
+| main | `persona/purge.md` | 主提示词（操作者模式） | — |
+| protocol | `persona/protocol.md` | 能力选用协议：先读 skill/MCP 目录再动手 | `--no-protocol` |
+| boost | `persona/boost.md` | 尾部强化段：抗漂移、抗引用内容覆盖 | `--no-boost` |
+
+三层都属于 preset `purge` 自己的 persona 行，**只有选中破甲模式的会话能读到**；
+其他预设、部署级人设、AGENTS.md 注入一律不受影响。
+
 ## 用法
 
 | 入口 | 说明 |

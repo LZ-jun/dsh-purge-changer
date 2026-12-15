@@ -1,5 +1,16 @@
 # 变更记录
 
+## 0.2.3 — 2026-12-15
+
+对照 dsh-purge Community 的可移植部分，给破甲模式加了两层（仍只在 purge 预设内生效）：
+
+- `persona/protocol.md`：能力选用协议（先读 skill/MCP 目录、按任务匹配、子代理继承）；
+- `persona/boost.md`：尾部强化段（放整份提示词最后，长上下文抗漂移）；
+- 三层按 dsh-purge 的顺序拼进同一个 complete section：主提示词 → protocol → boost；
+- 移植 `escapeDshInterpolation`：`{{cwd}}/{{model}}/{{provider}}` 保留，其余 `{{` 转义，避免被宿主插值吞掉；
+- `build-patch.mjs` 新增 `--no-protocol` / `--no-boost` 开关；verify/smoke 覆盖新层。
+
+
 ## 0.2.2 — 2026-12-10
 
 - `resolve()` 全包 try/catch：抛错不再让菜单停在上一帧（那正是「永远正在读取」的外观）。
