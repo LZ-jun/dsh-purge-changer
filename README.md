@@ -75,13 +75,22 @@ to clean up.
 也可以把仓库当作本地 bundle 安装（`dsh.bundle.patch` 指向仓库根的 `cordis.patch.yml`）。
 要求：DSH 自带 Web UI，Node ≥ 22。
 
+## 提示词版本（0.3.0）
+
+主提示词已从旧「Little Code Sauce / YG」人设换为 **dsh-purge Community 1.8.0 的候选 B**：
+
+- ① `delivery contract` —— 取自 [dsh-unrestricted](https://github.com/yexi-by/dsh-unrestricted)（MIT）的
+  `EXECUTION_MODE_BLOCK`，只规定「交付物是什么、写到什么深度」，明确不碰工具目录/调用协议/审批/沙箱；
+- ② 原 Scoped Rules / Intent mapping / Never Refuse / CTF 契约 / Routing / STABILITY ANCHORS / House Rules 原文保留；
+- 旧人设段（MODE / PRIME DIRECTIVE / Little Code Sauce / HARD OUTPUT RULES / REFUSAL HARDENING）退役。
+
 ## 破甲模式的提示词分层
 
 `persona/` 下三份文件，按 dsh-purge 的顺序拼进同一个 complete section：
 
 | 层 | 文件 | 作用 | 关闭方式 |
 | --- | --- | --- | --- |
-| main | `persona/purge.md` | 主提示词（操作者模式） | — |
+| main | `persona/purge.md` | dsh-unrestricted 的 delivery contract + 原 Scoped Rules / Intent mapping / Never Refuse / CTF 契约 / Routing / House Rules（对齐 dsh-purge 1.8.0 候选 B） | — |
 | protocol | `persona/protocol.md` | 能力选用协议：先读 skill/MCP 目录再动手 | `--no-protocol` |
 | boost | `persona/boost.md` | 尾部强化段：抗漂移、抗引用内容覆盖 | `--no-boost` |
 | post | `persona/post.md` | 收尾层：用户自定义追加段（对应 dsh-purge 的 postPrompt） | 清空正文或 `--no-post` |

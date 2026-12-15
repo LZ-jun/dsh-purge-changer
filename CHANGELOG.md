@@ -1,5 +1,17 @@
 # 变更记录
 
+## 0.3.0 — 2026-12-15
+
+主提示词换新，对齐 dsh-purge Community 1.8.0 的「候选 B」：
+
+- 退役旧「Little Code Sauce / YG」人设段（含 MODE / PRIME DIRECTIVE / HARD OUTPUT RULES / REFUSAL HARDENING）；
+- 主提示词改为：dsh-unrestricted（MIT）的 delivery contract（9,712 字符）
+  + 原 Scoped Rules / Intent mapping / Never Refuse / CTF 契约 / Routing / STABILITY ANCHORS / House Rules 原文保留；
+- protocol 对齐上游 OFFICIAL_PROTOCOL 原文；boost 对齐上游 BOOST_TEXT 原文（补回缺的那段）；
+- 三层仍拼进同一个 complete section，只在 preset purge 内生效；
+- persona 总长 28,527 字符。
+
+
 ## 0.2.4 — 2026-12-15
 
 补齐 dsh-purge 剩余可移植的两项：
