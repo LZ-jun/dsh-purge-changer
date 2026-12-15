@@ -84,6 +84,7 @@ to clean up.
 | main | `persona/purge.md` | 主提示词（操作者模式） | — |
 | protocol | `persona/protocol.md` | 能力选用协议：先读 skill/MCP 目录再动手 | `--no-protocol` |
 | boost | `persona/boost.md` | 尾部强化段：抗漂移、抗引用内容覆盖 | `--no-boost` |
+| post | `persona/post.md` | 收尾层：用户自定义追加段（对应 dsh-purge 的 postPrompt） | 清空正文或 `--no-post` |
 
 三层都属于 preset `purge` 自己的 persona 行，**只有选中破甲模式的会话能读到**；
 其他预设、部署级人设、AGENTS.md 注入一律不受影响。

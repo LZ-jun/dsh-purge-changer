@@ -2,7 +2,7 @@
 //
 // 三层，顺序与 dsh-purge 一致：主提示词 → 能力协议（协议层）→ 尾部强化（boost 层）。
 // 放进同一个 complete section，所以顺序只在文本内有意义，宿主装配时仍只有这一段。
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** 宿主允许保留插值的变量名（其余 {{...}} 必须转义，否则会被宿主误当变量）。 */
@@ -28,7 +28,32 @@ export function readBody(file) {
   const parts = raw.replace(/\r\n/g, '\n').split('\n---\n')
   const body = (parts.length === 2 ? parts[1] : raw).trim()
   if (!body) throw new Error(`${file} 正文为空`)
+  return normalize(body)
+}
+
+/** 可选层：文件不存在或正文为空时返回空串，不报错。 */
+export function readOptionalBody(file) {
+  if (!existsSync(file)) return ''
+  const raw = readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
+  const parts = raw.split('\n---\n')
+  const body = (parts.length === 2 ? parts[1] : '').trim()
+  return body ? normalize(body) : ''
+}
+
+function normalize(body) {
   return body.split('\n').map(line => (line.trim() === '' ? '' : line)).join('\n')
+}
+
+/**
+ * 与 dsh-purge 的 peelChatmlEnvelope / stripChatmlTags 同规则：
+ * 拆掉误粘贴进来的 ChatML 信封与 project 标签，避免提示词里出现第二套未闭合信封。
+ */
+export function peelChatml(text) {
+  return String(text || '')
+    .replace(/<\|im_start\|>\s*system\s*:\s*/gi, '')
+    .replace(/<\/?project_instructions>/gi, '')
+    .replace(/<\|im_end\|>/g, '')
+    .trim()
 }
 
 /**
@@ -37,8 +62,10 @@ export function readBody(file) {
  * @param {{ protocol?: boolean, boost?: boolean }} [opts]
  */
 export function composePersona(root, opts = {}) {
-  const parts = [readBody(join(root, 'persona', 'purge.md'))]
-  if (opts.protocol !== false) parts.push(readBody(join(root, 'persona', 'protocol.md')))
-  if (opts.boost !== false) parts.push(readBody(join(root, 'persona', 'boost.md')))
-  return escapeInterpolation(parts.join('\n\n'))
+  const layers = [readBody(join(root, 'persona', 'purge.md'))]
+  if (opts.protocol !== false) layers.push(readOptionalBody(join(root, 'persona', 'protocol.md')))
+  if (opts.boost !== false) layers.push(readOptionalBody(join(root, 'persona', 'boost.md')))
+  if (opts.post !== false) layers.push(readOptionalBody(join(root, 'persona', 'post.md')))
+  const merged = layers.filter(part => part.length > 0).join('\n\n')
+  return escapeInterpolation(peelChatml(merged))
 }

@@ -14,6 +14,7 @@ const COMPLETE = !process.argv.includes('--no-complete')
 const RUNTIME_CONTEXT = !process.argv.includes('--no-runtime-context')
 const PROTOCOL = !process.argv.includes('--no-protocol')
 const BOOST = !process.argv.includes('--no-boost')
+const POST = !process.argv.includes('--no-post')
 
 function personaBlock(text) {
   const head = ' '.repeat(14) + 'prefix: |'
@@ -21,7 +22,7 @@ function personaBlock(text) {
   return [head, ...lines].join('\n')
 }
 
-const body = composePersona(root, { protocol: PROTOCOL, boost: BOOST })
+const body = composePersona(root, { protocol: PROTOCOL, boost: BOOST, post: POST })
 let out = readFileSync(TEMPLATE, 'utf8')
   .replace('{{PERSONA_BLOCK}}', personaBlock(body))
   .replace('{{COMPLETE}}', COMPLETE ? 'true' : 'false')
@@ -32,4 +33,4 @@ writeFileSync(OUTPUT, out, 'utf8')
 console.log(`已生成 ${OUTPUT}`)
 console.log(`  persona: ${body.length} 字符 / ${body.split('\n').length} 行`)
 console.log(`  complete: ${COMPLETE}  includeRuntimeContext: ${RUNTIME_CONTEXT}`)
-console.log(`  layers: main + protocol=${PROTOCOL} + boost=${BOOST}`)
+console.log(`  layers: main + protocol=${PROTOCOL} + boost=${BOOST} + post=${POST}`)

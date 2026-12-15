@@ -1,5 +1,15 @@
 # 变更记录
 
+## 0.2.4 — 2026-12-15
+
+补齐 dsh-purge 剩余可移植的两项：
+
+- `persona/post.md`：收尾层（对应 dsh-purge 的 `postPrompt` 段，order 5100）；
+  留空不生效，写在 `---` 后面即可追加自己的收尾指令；
+- `peelChatml`：构建期剥离误粘贴的 `<|im_start|>system:` / `<project_instructions>` / `<|im_end|>`；
+- build 新增 `--no-post`；三处可选层（protocol / boost / post）缺文件或正文为空时自动跳过。
+
+
 ## 0.2.3 — 2026-12-15
 
 对照 dsh-purge Community 的可移植部分，给破甲模式加了两层（仍只在 purge 预设内生效）：
