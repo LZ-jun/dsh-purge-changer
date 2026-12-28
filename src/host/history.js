@@ -79,6 +79,26 @@ async function countPersisted(persistence, sessionId) {
  * @returns {Promise<{ ok: boolean, eventCount: number, reason?: string }>}
  */
 export async function verifyImport(ctx, input) {
+  // 0.4 起：直接通过 sessionQuery 读回复制体的事件（live 或 persisted 都行）。
+  const query = serviceOf(ctx, 'sessionQuery')
+  if (query !== undefined && typeof query.readSession === 'function') {
+    let count = 0
+    let reason = '尚未读到新会话事件。'
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (attempt > 0) await sleep(150)
+      try {
+        const result = await query.readSession(input.sessionId)
+        count = Array.isArray(result?.events) ? result.events.length : 0
+        if (count >= input.expectedEventCount) return { ok: true, eventCount: count }
+        reason = `读回 ${count} 条，期望至少 ${input.expectedEventCount} 条。`
+      } catch (error) {
+        count = 0
+        reason = error instanceof Error ? error.message : String(error)
+      }
+    }
+    return { ok: false, eventCount: count, reason }
+  }
+
   const persistence = serviceOf(ctx, 'sessionPersistence')
   if (persistence === undefined || typeof persistence.open !== 'function') {
     return {

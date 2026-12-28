@@ -35,7 +35,7 @@ note(preset !== undefined, '预设行 preset-purge')
 note(preset?.name === '@deepseek-ai/dsh-agent-preset', '预设行 name', String(preset?.name))
 const cfg = preset?.config ?? {}
 note(cfg.id === 'purge' && cfg.name === '破甲模式', '预设 id/name', `${cfg.id}/${cfg.name}`)
-note(Array.isArray(cfg.plugins) && cfg.plugins.length === 21, '子插件数', String(cfg.plugins?.length))
+note(Array.isArray(cfg.plugins) && cfg.plugins.length === 27, '子插件数（对齐 0.4 standard）', String(cfg.plugins?.length))
 
 const personaRow = cfg.plugins?.find(p => p.id === 'persona')
 const personaCfg = personaRow?.config ?? {}
@@ -45,6 +45,15 @@ note(personaCfg.includeRuntimeContext === true, 'persona.includeRuntimeContext',
 const body = composePersona(root)
 note(personaCfg.prefix?.trim() === body.trim(), 'persona 正文逐字节一致', `${personaCfg.prefix?.trim().length} / ${body.length}`)
 note(!/\{\{/.test(personaCfg.prefix ?? ''), '正文无未转义的 {{ 插值')
+
+// 0.3/0.4 已移除的模块不能再出现在预设里
+const patchText = readFileSync(join(root, 'cordis.patch.yml'), 'utf8')
+const patchCode = patchText.split('\n').filter(line => !line.trimStart().startsWith('#')).join('\n')
+for (const gone of ['dsh-workflow-ptc', 'dsh-tool-workflow', 'dsh-agent-tool-presentation', 'dsh-tool-ralph']) {
+  note(!patchCode.includes(gone), `不含已移除模块 ${gone}`)
+}
+const engines = pkg.engines ?? {}
+note(typeof engines.dsh === 'string' && engines.dsh.startsWith('^0.4.0'), 'engines.dsh 声明', String(engines.dsh))
 
 const hostRow = rows.find(r => r.id === 'purge-changer')
 note(hostRow?.name === 'dsh-purge-changer', '宿主插件行 name', String(hostRow?.name))

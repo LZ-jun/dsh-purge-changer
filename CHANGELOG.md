@@ -1,5 +1,19 @@
 # 变更记录
 
+## 0.4.0 — 2026-12-29
+
+适配 DSH 0.4.0-rc.1（`engines.dsh: ^0.4.0-rc.1`）：
+
+- 预设子插件清单对齐 0.4 standard：删除已移除的 `dsh-workflow-ptc` / `dsh-tool-workflow`，
+  delegation 分组拍平；新增 `progress-updates`、`planning`（plan-mode）、`tool-cordis`、`tool-document`；
+- 复制历史改用 0.4 官方路径：`sessionQuery.observeSession` → `data.fork` → `agents.createFromData`
+  （0.4 的 `agents.create()` 只接受空会话，带 seed / `isSeeded` 会抛 `AGENT_INVALID_OPTIONS`）；
+- `/mode-copy` 命令返回值由 `kind: 'ok'` 改为 0.4 的 `kind: 'success'`；
+- 历史复核优先走 `sessionQuery.readSession`，仍保留 0.4 之前的旧路径兼容；
+- README 增加「上游破甲提示命中率」与免责声明；修正 DETAIL 里过时的「新会话是空白」描述；
+- smoke 覆盖 0.4 路径与旧版兼容路径。
+
+
 ## 0.3.0 — 2026-12-15
 
 主提示词换新，对齐 dsh-purge Community 1.8.0 的「候选 B」：

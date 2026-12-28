@@ -1,13 +1,16 @@
 /**
  * 核心动作：把选中的会话**复制**一份，复制体换成目标模式，然后处置旧会话。
  *
- * 与「新建空白会话」的区别：复制走 seed 通道，历史消息原样带过去，
- * 只有 system prompt 换成目标模式的那一份，接着往下聊。
+ * 与「新建空白会话」的区别：复制带走历史消息，只有 system prompt 换成目标模式的那一份，
+ * 接着往下聊。
  *
- * 宿主里带历史建会话只有一条被官方使用的通道（dsh-session/fork.ts 的等价实现）：
- *   `agents.create({ sessionId, seed, inheritedEventCount, meta: { isSeeded: true }, setup })`
- * seed = 源事件前缀 + `session/end-seed{inherited:true}` + 未闭合回合的 closers，
- * 由 ./seed.js 构造（规则与宿主 buildForkSeed 一一对应）。
+ * 适配 DSH 0.4：
+ *   · 0.4 的 `agents.create()` 只接受空会话；带 seed / inheritedEventCount / isSeeded 会抛
+ *     AGENT_INVALID_OPTIONS。历史导入改走 `ctx.sessionData.create(id, meta, { seed })`
+ *     → `ctx.agents.createFromData(data, { agentOptions, setup })`；
+ *   · 这里直接用官方 fork：`sessionQuery.observeSession(id)` → `observation.data.fork(childId, { at, meta })`
+ *     → `agents.createFromData(child, { setup })`，与 dsh-api-session-controller 的 forkSession 同款；
+ *   · 0.4 之前的版本保留旧的 seed + `agents.create` 路径（copyViaSeed）作兼容。
  *
  * 顺序是刻意的：先读历史 → 建复制体 → 复核落盘 → 挂工作区/置顶 → 归档旧会话。
  * 任何一步失败都不动旧会话。
@@ -21,6 +24,10 @@ import { buildSeed, inspectSeed } from './seed.js'
 /** 与宿主一致的会话 id 形态。 */
 export function newSessionId() {
   return `session-${randomUUID()}`
+}
+
+function messageOf(error) {
+  return error instanceof Error ? error.message : String(error)
 }
 
 /** 默认模型路由，避免新 Agent 没有 provider/model。 */
@@ -91,8 +98,190 @@ export async function archiveSession(ctx, sessionId) {
     await registry.archiveSession(sessionId, { stopActivity: true })
     return { ok: true }
   } catch (error) {
-    return { ok: false, reason: error instanceof Error ? error.message : String(error) }
+    return { ok: false, reason: messageOf(error) }
   }
+}
+
+/** 复制完成后的统一收尾：复核落盘 → 挂工作区 → 置顶 → 归档。 */
+async function finalizeCopy(ctx, { sessionId, sourceSessionId, mode, cwd, copiedEventCount, closeCount, expectedEventCount, config }) {
+  const imported = await verifyImport(ctx, { sessionId, expectedEventCount })
+  if (!imported.ok) {
+    return {
+      ok: false,
+      reason: `复制体会话已建（${sessionId}），但历史落盘复核未通过：${imported.reason}`,
+      sessionId,
+      partial: true,
+    }
+  }
+
+  const attached = await attachToWorkspace(ctx, sessionId, cwd)
+  const pinned = await pinSession(ctx, sessionId)
+
+  let archived = false
+  let archiveReason
+  let archiveSkipped = false
+  if (config.archiveOld !== true) {
+    archiveSkipped = true
+  } else {
+    const result = await archiveSession(ctx, sourceSessionId)
+    archived = result.ok
+    if (!result.ok) archiveReason = result.reason
+  }
+
+  return {
+    ok: true,
+    sessionId,
+    mode: mode.id,
+    modeName: mode.name,
+    cwd: cwd ?? null,
+    copiedEventCount,
+    importedEventCount: imported.eventCount,
+    closeCount,
+    attached,
+    pinned,
+    archived,
+    ...(archiveReason === undefined ? {} : { archiveReason }),
+    ...(archiveSkipped ? { archiveSkipped } : {}),
+    openNew: config.openNew === true,
+  }
+}
+
+/**
+ * DSH 0.4+：official fork path。
+ * observeSession → data.fork(childId, { at, meta }) → agents.createFromData(child, { agentOptions, setup }).
+ */
+async function copyViaFork(ctx, input, mode, agents, presets) {
+  const query = serviceOf(ctx, 'sessionQuery')
+  if (query === undefined || typeof query.observeSession !== 'function') {
+    return { ok: false, reason: '运行时不提供 sessionQuery.observeSession，无法读取会话历史。' }
+  }
+
+  let observation
+  try {
+    observation = await query.observeSession(input.sessionId)
+  } catch (error) {
+    return { ok: false, reason: `读取会话历史失败：${messageOf(error)}` }
+  }
+
+  try {
+    const data = observation?.data
+    if (data === undefined || typeof data.fork !== 'function') {
+      return { ok: false, reason: '运行时没有提供可 fork 的会话数据。' }
+    }
+    const stored = typeof observation.persistedEventCount === 'number'
+      ? observation.persistedEventCount
+      : (typeof data.persistedEventCount === 'number' ? data.persistedEventCount : data.seq)
+    if (!(typeof stored === 'number' && stored > 0)) {
+      return { ok: false, reason: '这条会话还没有落盘的事件，没有历史可复制。' }
+    }
+
+    const header = observation.header ?? data.header
+    const cwd = typeof header?.cwd === 'string' && header.cwd.length > 0 ? header.cwd : undefined
+    const sessionId = newSessionId()
+
+    let child
+    try {
+      child = await data.fork(sessionId, {
+        at: stored - 1,
+        meta: {
+          ...(cwd === undefined ? {} : { cwd }),
+          agentPreset: mode.id,
+        },
+      })
+    } catch (error) {
+      return { ok: false, reason: `复制历史失败：${messageOf(error)}` }
+    }
+
+    try {
+      await agents.createFromData(child, {
+        agentOptions: readAgentOptions(ctx),
+        setup: async agentCtx => {
+          await presets.mount(agentCtx, mode.id)
+        },
+      })
+    } catch (error) {
+      try { await child.close() } catch { /* 已被宿主关闭 */ }
+      return { ok: false, reason: `创建复制体会话失败：${messageOf(error)}` }
+    }
+
+    // fork 的日志 = 前缀 + session/end-seed 标记（+ 可能存在的 closers），至少 stored + 1 条。
+    return finalizeCopy(ctx, {
+      sessionId,
+      mode,
+      cwd,
+      sourceSessionId: input.sessionId,
+      copiedEventCount: stored,
+      closeCount: 0,
+      expectedEventCount: stored + 1,
+      config: input.config,
+    })
+  } finally {
+    try {
+      if (typeof observation?.[Symbol.dispose] === 'function') observation[Symbol.dispose]()
+      else if (typeof observation?.dispose === 'function') await observation.dispose()
+    } catch {
+      // 释放观察租约失败不影响已完成的复制
+    }
+  }
+}
+
+/** DSH 0.4 之前：读事件 → 手造 seed → agents.create({ seed, inheritedEventCount })。 */
+async function copyViaSeed(ctx, input, mode, agents, presets) {
+  let source
+  try {
+    source = await readEvents(ctx, input.sessionId)
+  } catch (error) {
+    return { ok: false, reason: `读取会话历史失败：${messageOf(error)}` }
+  }
+  if (!Array.isArray(source.events) || source.events.length === 0) {
+    return { ok: false, reason: '这条会话还没有任何事件，没有历史可复制。' }
+  }
+
+  let built
+  try {
+    built = buildSeed(source.events)
+  } catch (error) {
+    return { ok: false, reason: `构造历史 seed 失败：${messageOf(error)}` }
+  }
+  const problems = inspectSeed(built.seed, built.inheritedEventCount)
+  if (problems.length > 0) {
+    return { ok: false, reason: `历史 seed 自检未通过：${problems[0]}` }
+  }
+
+  const cwd = typeof source.header?.cwd === 'string' && source.header.cwd.length > 0
+    ? source.header.cwd
+    : undefined
+  const sessionId = newSessionId()
+
+  try {
+    await agents.create({
+      sessionId,
+      seed: built.seed,
+      inheritedEventCount: built.inheritedEventCount,
+      meta: {
+        isSeeded: true,
+        agentPreset: mode.id,
+        ...(cwd === undefined ? {} : { cwd }),
+      },
+      agentOptions: readAgentOptions(ctx),
+      setup: async agentCtx => {
+        await presets.mount(agentCtx, mode.id)
+      },
+    })
+  } catch (error) {
+    return { ok: false, reason: `创建复制体会话失败：${messageOf(error)}` }
+  }
+
+  return finalizeCopy(ctx, {
+    sessionId,
+    mode,
+    cwd,
+    sourceSessionId: input.sessionId,
+    copiedEventCount: source.events.length,
+    closeCount: built.closeCount,
+    expectedEventCount: built.seed.length,
+    config: input.config,
+  })
 }
 
 /**
@@ -100,18 +289,14 @@ export async function archiveSession(ctx, sessionId) {
  *
  * @param {any} ctx
  * @param {{ sessionId: string, mode: string, config: { archiveOld: boolean, openNew: boolean } }} input
- * @returns {Promise<
- *   | { ok: true, sessionId: string, mode: string, modeName: string, cwd: string | null,
- *       copiedEventCount: number, importedEventCount: number, closeCount: number,
- *       attached: boolean, pinned: boolean, archived: boolean, archiveReason?: string,
- *       archiveSkipped?: boolean, openNew: boolean }
- *   | { ok: false, reason: string }>}
  */
 export async function copyWithMode(ctx, input) {
   const agents = serviceOf(ctx, 'agents')
   const presets = serviceOf(ctx, 'agentPresets')
-  if (agents === undefined || typeof agents.create !== 'function') {
-    return { ok: false, reason: '运行时不提供 agents.create，无法复制会话。' }
+  const modern = typeof agents?.createFromData === 'function'
+    && typeof serviceOf(ctx, 'sessionQuery')?.observeSession === 'function'
+  if ((agents === undefined || (typeof agents.create !== 'function' && !modern))) {
+    return { ok: false, reason: '运行时不提供 agents.create / agents.createFromData，无法复制会话。' }
   }
   if (presets === undefined || typeof presets.mount !== 'function') {
     return { ok: false, reason: '运行时不提供 agentPresets.mount，无法装配目标模式。' }
@@ -129,94 +314,9 @@ export async function copyWithMode(ctx, input) {
     return { ok: false, reason: `模式「${mode.name}」当前不可用：${mode.broken}` }
   }
 
-  // ① 读历史
-  let source
-  try {
-    source = await readEvents(ctx, input.sessionId)
-  } catch (error) {
-    return { ok: false, reason: `读取会话历史失败：${error instanceof Error ? error.message : String(error)}` }
-  }
-  if (!Array.isArray(source.events) || source.events.length === 0) {
-    return { ok: false, reason: '这条会话还没有任何事件，没有历史可复制。' }
-  }
-
-  // ② 造 seed 并自检
-  let built
-  try {
-    built = buildSeed(source.events)
-  } catch (error) {
-    return { ok: false, reason: `构造历史 seed 失败：${error instanceof Error ? error.message : String(error)}` }
-  }
-  const problems = inspectSeed(built.seed, built.inheritedEventCount)
-  if (problems.length > 0) {
-    return { ok: false, reason: `历史 seed 自检未通过：${problems[0]}` }
-  }
-
-  const cwd = typeof source.header?.cwd === 'string' && source.header.cwd.length > 0
-    ? source.header.cwd
-    : undefined
-  const sessionId = newSessionId()
-
-  // ③ 建复制体，system prompt 由 setup 里的 mount 换成目标模式
-  try {
-    await agents.create({
-      sessionId,
-      seed: built.seed,
-      inheritedEventCount: built.inheritedEventCount,
-      meta: {
-        isSeeded: true,
-        agentPreset: mode.id,
-        ...(cwd === undefined ? {} : { cwd }),
-      },
-      agentOptions: readAgentOptions(ctx),
-      setup: async agentCtx => {
-        await presets.mount(agentCtx, mode.id)
-      },
-    })
-  } catch (error) {
-    return { ok: false, reason: `创建复制体会话失败：${error instanceof Error ? error.message : String(error)}` }
-  }
-
-  // ④ 复核历史真的落盘了
-  const imported = await verifyImport(ctx, { sessionId, expectedEventCount: built.seed.length })
-  if (!imported.ok) {
-    return {
-      ok: false,
-      reason: `复制体会话已建（${sessionId}），但历史落盘复核未通过：${imported.reason}`,
-      sessionId,
-      partial: true,
-    }
-  }
-
-  const attached = await attachToWorkspace(ctx, sessionId, cwd)
-  const pinned = await pinSession(ctx, sessionId)
-
-  // ⑤ 处置旧会话
-  let archived = false
-  let archiveReason
-  let archiveSkipped = false
-  if (input.config.archiveOld !== true) {
-    archiveSkipped = true
-  } else {
-    const result = await archiveSession(ctx, input.sessionId)
-    archived = result.ok
-    if (!result.ok) archiveReason = result.reason
-  }
-
-  return {
-    ok: true,
-    sessionId,
-    mode: mode.id,
-    modeName: mode.name,
-    cwd: cwd ?? null,
-    copiedEventCount: source.events.length,
-    importedEventCount: imported.eventCount,
-    closeCount: built.closeCount,
-    attached,
-    pinned,
-    archived,
-    ...(archiveReason === undefined ? {} : { archiveReason }),
-    ...(archiveSkipped ? { archiveSkipped } : {}),
-    openNew: input.config.openNew === true,
-  }
+  const config = { archiveOld: input.config?.archiveOld === true, openNew: input.config?.openNew === true }
+  const normalized = { ...input, config }
+  return modern
+    ? copyViaFork(ctx, normalized, mode, agents, presets)
+    : copyViaSeed(ctx, normalized, mode, agents, presets)
 }

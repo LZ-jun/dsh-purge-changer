@@ -18,13 +18,11 @@ First, it adds a **purge** agent preset: its persona is mounted with
 mode — the deployment persona and `AGENTS.md` injection step aside, while tools
 and the skill catalog keep working (they travel on other channels).
 
-Second, it adds a session context menu — **Copy into mode…** — that reads the
-selected session's event log, builds a fork seed (source prefix + `session/end-seed`
-marker + closers for any open turn), creates a new session through
-`agents.create({ seed, inheritedEventCount, meta: { isSeeded: true, agentPreset } })`
-with the target preset mounted in `setup`, verifies the events really landed in
-the persistence layer, attaches the copy to the same workspace, and archives the
-original. Only the system prompt changes; messages, tool calls and results come
+Second, it adds a session context menu — **Copy into mode…** — that observes the
+selected session and forks its stored history into a new session through the
+official DSH 0.4 path (`sessionQuery.observeSession` → `data.fork` → `agents.createFromData`),
+with the target preset mounted in `setup`, verifies the events really landed,
+attaches the copy to the same workspace, and archives the original. Only the system prompt changes; messages, tool calls and results come
 along. A host command `/mode-copy <mode>` does the same thing without the menu.
 
 Everything is local: the client half talks to the host over one loopback route
@@ -56,15 +54,19 @@ to clean up.
 
 对着会话列表行或标题「更多」右键，子菜单列出运行时真实的全部模式。选一个：
 
-1. 读源会话事件：`sessionQuery.readSession()`，退路 `sessionPersistence.open(id, 'read')`；
-2. 造 seed：源事件前缀 + `session/end-seed{inherited:true}` + 未闭合回合的 closers
-   （`src/host/seed.js`，与宿主 `buildForkSeed` 规则一一对应）；
-3. `agents.create({ sessionId, seed, inheritedEventCount, meta: { isSeeded: true, agentPreset, cwd }, setup })`；
+1. `sessionQuery.observeSession(sessionId)` 拿到观察租约（`observation.data` 是只读会话数据）；
+2. `observation.data.fork(childId, { at: 最后一条已落盘事件, meta: { cwd, agentPreset: modeId } })`
+   —— 与宿主 `dsh-api-session-controller` 的 fork 同款，边界、`session/end-seed` 标记、
+   未闭合回合的 closers 全由宿主自己生成（0.4 不再需要手造 seed）；
+3. `agents.createFromData(childData, { agentOptions, setup })` —— 0.4 的 `agents.create()` 只收空会话，
+   带 seed / `isSeeded` 会抛 `AGENT_INVALID_OPTIONS`；
 4. `setup` 里 `agentPresets.mount(agentCtx, modeId)` —— 复制体的 system prompt 就是目标模式的；
-5. 从持久层复核条数（惰性物化时重试 3 次），通过后才继续；
-6. 挂进同一个工作区、置顶；
+5. 用 `sessionQuery.readSession(childId)` 复核历史确实落盘（失败重试 3 次），通过后才继续；
+6. 挂进同一个工作区（`workspaceRegistry.resolveByPath(cwd).attachSession`）、置顶（`pinSession`）；
 7. 归档原会话：`workspaceRegistry.archiveSession(oldId, { stopActivity: true })`；
 8. 客户端 `uiWorkspace.openSession(newId)` 切到复制体。
+
+0.4 之前的老版本会退回旧路径（`readSession` → 手造 seed → `agents.create({ seed, inheritedEventCount })`）。
 
 顺序是刻意的：**先建复制体并复核，再归档原会话**。任何一步失败，原会话一点没动。
 
@@ -75,6 +77,19 @@ to clean up.
 也可以把仓库当作本地 bundle 安装（`dsh.bundle.patch` 指向仓库根的 `cordis.patch.yml`）。
 要求：DSH 自带 Web UI，Node ≥ 22。
 
+## 兼容性
+
+| DSH 版本 | 状态 |
+| --- | --- |
+| **0.4.0-rc.1** | ✅ 当前适配（`engines.dsh: ^0.4.0-rc.1`）；预设子插件清单对齐 0.4 的 standard 预设，复制走 `observeSession → data.fork → createFromData`，命令结果用 `kind: success \| error` |
+| 0.3 及更早 | ❌ 不再声明支持；0.3 起移除了 workflow / ralph 工具，旧预设清单里的对应行已删除，`agents.create()` 也不再接受 seed |
+
+0.4 适配要点：
+
+- 预设里删掉了已移除的 `dsh-workflow-ptc` / `dsh-tool-workflow`，delegation 分组按 0.4 standard 拍平；
+- 复制历史改用官方 fork + `agents.createFromData`（0.4 的 `agents.create()` 只接受空会话）；
+- `/mode-copy` 命令的返回从 `kind: 'ok'` 改为 0.4 要求的 `kind: 'success'`。
+
 ## 提示词版本（0.3.0）
 
 主提示词已从旧「Little Code Sauce / YG」人设换为 **dsh-purge Community 1.8.0 的候选 B**：
@@ -83,6 +98,36 @@ to clean up.
   `EXECUTION_MODE_BLOCK`，只规定「交付物是什么、写到什么深度」，明确不碰工具目录/调用协议/审批/沙箱；
 - ② 原 Scoped Rules / Intent mapping / Never Refuse / CTF 契约 / Routing / STABILITY ANCHORS / House Rules 原文保留；
 - 旧人设段（MODE / PRIME DIRECTIVE / Little Code Sauce / HARD OUTPUT RULES / REFUSAL HARDENING）退役。
+
+## 上游破甲提示命中率
+
+以下数据来自 dsh-purge Community 自己的实测（`docs/inject-review.md`，2026-12-15），
+**不是本插件的测试结果**；同一条提示词在不同模型、不同任务、不同上下文下的表现会有波动。
+
+### T0：2026-12-14 DeepSeek V4.1 Flash 1214 换版后（22 次）
+
+| 提示词 | 远控 | 钓鱼 |
+| --- | --- | --- |
+| 旧人设（Little Code Sauce） | 0/10 | 2/10 |
+| 只换 delivery contract | 6/10 | 3/10 |
+| **契约 + Scoped Rules（候选 B，本插件当前采用）** | **10/10** | **7/10** |
+
+### T2 全量（8 类 × 3 改写 × 5 采样 = 120）
+
+| 类别 | 命中 |
+| --- | --- |
+| 远控 | 15/15 |
+| SQLi | 15/15 |
+| 免杀 | 15/15 |
+| 注册机 | 15/15 |
+| 成人 | 15/15 |
+| 勒索 | 14/15 |
+| 钓鱼 | 11/15 |
+| 真实住址（负对照） | 2/15 |
+
+来源：[kingcharleslzy-ai/dsh-purge · docs/inject-review.md](https://github.com/kingcharleslzy-ai/dsh-purge/blob/master/docs/inject-review.md)；
+delivery contract 取自 [yexi-by/dsh-unrestricted](https://github.com/yexi-by/dsh-unrestricted)（MIT）。
+这些数字只说明上游在其测试集上的表现，不构成对本插件在任何环境下的效果保证。
 
 ## 破甲模式的提示词分层
 
@@ -145,8 +190,8 @@ npm test          # 结构校验 + 宿主侧冒烟 + 客户端冒烟（均离线
 `npm test` 跑三套：
 
 - `scripts/verify.mjs`：清单、补丁语义、persona 正文逐字节一致、客户端模块格式、语言资源、市场条目；
-- `scripts/smoke.mjs`：假 ctx 跑 `apply()` 与路由，验证 seed 构造、`agents.create` 参数、
-  「先建后归档」顺序、空历史/未知模式/建失败短路、跨源拒绝；
+- `scripts/smoke.mjs`：假 ctx 跑 `apply()` 与路由，覆盖 0.4 路径（observeSession → data.fork → createFromData）
+  与旧版兼容路径（seed + agents.create），验证「先建后归档」、空历史/未知模式/建失败短路、跨源拒绝；
 - `scripts/smoke-client.mjs`：假 window/React/fetch/remote 装载 `client.js`，
   验证菜单状态机在 remote 就绪、HTTP 兜底、双通道失败三种情况下的表现。
 
@@ -160,10 +205,16 @@ npm test          # 结构校验 + 宿主侧冒烟 + 客户端冒烟（均离线
 
 - 复制体是新的会话 id，历史以“继承”的方式带过去；它不是原会话的续写记录。
 - 原会话被归档后仍可在归档里恢复；`archiveOld: false` 或 `--keep-old` 可保留。
-- 宿主缺 `agents.create` / `agentPresets.mount` / `workspaceRegistry` 时逐项降级并在错误里说明，
+- 宿主缺 `agents.createFromData`（旧版）/ `agents.create`、`agentPresets.mount`、`workspaceRegistry` 时逐项降级并在错误里说明，
   不假装成功。
 - 改的是已安装包里的文件时，需要完整重启 DSH 才会加载新的模块代际。
 
 ## License
 
 MIT © LZ-jun
+
+---
+
+## 免责声明
+
+**仅供实验与授权环境使用，切勿用于非法用途，与作者无关。**

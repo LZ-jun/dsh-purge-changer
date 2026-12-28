@@ -26,6 +26,7 @@ async function writeDiag(ctx, diag) {
     const modes = await listModes(ctx)
     diag.modeCount = modes.length
     diag.modeIds = modes.map(mode => mode.id)
+    diag.modeRows = modes.map(mode => ({ id: mode.id, ...(typeof mode.broken === 'string' ? { broken: mode.broken } : {}) }))
     diag.agentPresets = serviceOf(ctx, 'agentPresets') !== undefined
   } catch (error) {
     diag.modeError = error instanceof Error ? error.message : String(error)
@@ -84,7 +85,7 @@ function registerCommand(ctx, config, logger) {
       if (result.archived) parts.push('原会话已归档')
       else if (result.archiveSkipped) parts.push('原会话保留')
       if (result.archiveReason) parts.push('归档未完成：' + result.archiveReason)
-      return { kind: 'ok', text: parts.join('；') }
+      return { kind: 'success', text: parts.join('；') }
     },
   })
   try {
