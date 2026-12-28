@@ -81,23 +81,22 @@ to clean up.
 
 | DSH 版本 | 状态 |
 | --- | --- |
-| **0.4.0-rc.1** | ✅ 当前适配（`engines.dsh: ^0.4.0-rc.1`）；预设子插件清单对齐 0.4 的 standard 预设，复制走 `observeSession → data.fork → createFromData`，命令结果用 `kind: success \| error` |
-| 0.3 及更早 | ❌ 不再声明支持；0.3 起移除了 workflow / ralph 工具，旧预设清单里的对应行已删除，`agents.create()` 也不再接受 seed |
+| **0.4.0-rc.1** | ✅ 支持 |
+| **0.3.0-rc.1 ~ 0.3.0-rc.5** | ✅ 支持（同一个包，无需按版本安装） |
+| 0.3 更早 / 0.2.x | 未验证 |
 
-0.4 适配要点：
+`engines.dsh: ">=0.3.0-rc.1 <0.5.0-0"` —— 一个版本同时覆盖 0.3 与 0.4，安装时不用挑版本。
 
-- 预设里删掉了已移除的 `dsh-workflow-ptc` / `dsh-tool-workflow`，delegation 分组按 0.4 standard 拍平；
-- 复制历史改用官方 fork + `agents.createFromData`（0.4 的 `agents.create()` 只接受空会话）；
-- `/mode-copy` 命令的返回从 `kind: 'ok'` 改为 0.4 要求的 `kind: 'success'`。
+0.3 / 0.4 双兼容要点：
 
-## 提示词版本（0.3.0）
-
-主提示词已从旧「Little Code Sauce / YG」人设换为 **dsh-purge Community 1.8.0 的候选 B**：
-
-- ① `delivery contract` —— 取自 [dsh-unrestricted](https://github.com/yexi-by/dsh-unrestricted)（MIT）的
-  `EXECUTION_MODE_BLOCK`，只规定「交付物是什么、写到什么深度」，明确不碰工具目录/调用协议/审批/沙箱；
-- ② 原 Scoped Rules / Intent mapping / Never Refuse / CTF 契约 / Routing / STABILITY ANCHORS / House Rules 原文保留；
-- 旧人设段（MODE / PRIME DIRECTIVE / Little Code Sauce / HARD OUTPUT RULES / REFUSAL HARDENING）退役。
+- **预设清单 = 两版 standard 的交集**：删掉 0.4 已移除的 workflow 行（`dsh-workflow-ptc` / `dsh-tool-workflow`），
+  也不带 0.4 新增、0.3 没有的 `progress-updates`；`planning`（plan-mode）、`tool-cordis`、`tool-document`
+  两版都有，保留；delegation 分组在 0.4 拍平，顶层行在 0.3 同样合法。
+- **复制路径**：0.3.0-rc.5 与 0.4.0-rc.1 都是 `observeSession → data.fork → agents.createFromData`；
+  `createFromData` 传 `mode: 'create'`（0.3 必需，0.4 接受并忽略）。
+  更老的版本（没有 `createFromData`）自动回退到 `readSession → 手造 seed → agents.create({ seed, inheritedEventCount })`。
+- **命令**：`/mode-copy` 返回 `kind: 'success' | 'error'`，两版一致。
+- 预设不再包含 `progress-updates` 与 workflow 工具；0.4 上这会让破甲模式比 standard 少一个进度更新行。
 
 ## 上游破甲提示命中率
 
@@ -190,8 +189,8 @@ npm test          # 结构校验 + 宿主侧冒烟 + 客户端冒烟（均离线
 `npm test` 跑三套：
 
 - `scripts/verify.mjs`：清单、补丁语义、persona 正文逐字节一致、客户端模块格式、语言资源、市场条目；
-- `scripts/smoke.mjs`：假 ctx 跑 `apply()` 与路由，覆盖 0.4 路径（observeSession → data.fork → createFromData）
-  与旧版兼容路径（seed + agents.create），验证「先建后归档」、空历史/未知模式/建失败短路、跨源拒绝；
+- `scripts/smoke.mjs`：假 ctx 跑 `apply()` 与路由，覆盖 0.4/0.3-rc.5 路径（observeSession → data.fork → createFromData，带 mode: create）
+  与更老版本的兼容路径（seed + agents.create），验证「先建后归档」、空历史/未知模式/建失败短路、跨源拒绝；
 - `scripts/smoke-client.mjs`：假 window/React/fetch/remote 装载 `client.js`，
   验证菜单状态机在 remote 就绪、HTTP 兜底、双通道失败三种情况下的表现。
 

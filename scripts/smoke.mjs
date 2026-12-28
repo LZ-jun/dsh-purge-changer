@@ -82,7 +82,7 @@ function makeModernHarness({ stored = 3, failCreate = false, empty = false } = {
   const agents = {
     async create() { throw new Error('0.4 should use createFromData') },
     async createFromData(child, options) {
-      calls.push(['agents.createFromData', child.id, child.meta])
+      calls.push(['agents.createFromData', child.id, child.meta, options.mode])
       if (state.failCreate) throw new Error('boom')
       await options.setup({ fake: 'agentCtx' })
       state.childEvents = new Array(state.stored + 1).fill({}).map((_, i) => ({ seq: i }))
@@ -158,6 +158,7 @@ console.log('\n--- DSH 0.4+ 路径（observeSession → data.fork → createFrom
   const created = calls.find(c => c[0] === 'agents.createFromData')
   check(created !== undefined, '用 agents.createFromData 起复制体')
   check(!calls.some(c => c[0] === 'agents.create'), '现代路径不再调用带 seed 的 agents.create')
+  check(created?.[3] === 'create', 'createFromData 带 mode: create（0.3 必需、0.4 兼容）', String(created?.[3]))
   check(calls.some(c => c[0] === 'agentPresets.mount' && c[1] === 'purge'), 'setup 里 mount 目标模式')
   check(calls.some(c => c[0] === 'observation.dispose'), '释放 observation 租约')
   const iCreate = calls.findIndex(c => c[0] === 'agents.createFromData')

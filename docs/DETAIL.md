@@ -24,16 +24,16 @@ bundle 装上，预设列表里就多一个「破甲模式」；停用或卸载 
 1. `sessionQuery.observeSession(sessionId)` 拿观察租约；`observation.data` 是只读会话数据；
 2. `observation.data.fork(childId, { at: 最后一条已落盘事件, meta: { cwd, agentPreset } })`
    —— 用宿主自己的 fork：边界、`session/end-seed` 标记、未闭合回合 closers 都由宿主生成；
-3. `agents.createFromData(childData, { agentOptions, setup })` —— DSH 0.4 里 `agents.create()`
-   只接受空会话，带 seed / `isSeeded` 会抛 `AGENT_INVALID_OPTIONS`；
+3. `agents.createFromData(childData, { mode: 'create', agentOptions, setup })` —— DSH 0.4 里 `agents.create()`
+   只接受空会话，带 seed / `isSeeded` 会抛 `AGENT_INVALID_OPTIONS`；`mode: 'create'` 是 0.3.0-rc.5 要求的，0.4 接受并忽略；
 4. `setup` 里 `agentPresets.mount(agentCtx, modeId)` —— 复制体的系统提示词就是目标模式的；
 5. 用 `sessionQuery.readSession(childId)` 复核落盘（重试 3 次），通过后才继续；
 6. 挂进同一个工作区、置顶；
 7. 归档原会话：`workspaceRegistry.archiveSession(oldId, { stopActivity: true })`；
 8. 客户端 `uiWorkspace.openSession(newId)` 切到复制体。
 
-0.4 之前的版本会自动退回旧路径（`readSession` → 手造 seed → `agents.create({ seed, inheritedEventCount })`），
-手势与上面一致，只是第 2、3 步不同。
+0.3.0-rc.5 与 0.4 走同一条现代路径（`createFromData` 多传 `mode: 'create'`，0.4 忽略）；
+更老的版本（没有 `createFromData`）自动退回旧路径（`readSession` → 手造 seed → `agents.create({ seed, inheritedEventCount })`）。
 
 顺序是刻意的：**先建复制体并复核，再归档原会话**。任何一步失败，原会话一点没动。
 

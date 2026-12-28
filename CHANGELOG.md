@@ -1,5 +1,18 @@
 # 变更记录
 
+## 0.4.1 — 2026-12-29
+
+恢复 0.3 兼容：同一个包同时支持 0.3.0-rc.1 ~ 0.3.0-rc.5 与 0.4.0-rc.1。
+
+- `engines.dsh` 从 `^0.4.0-rc.1` 放宽为 `>=0.3.0-rc.1 <0.5.0-0`；
+- 预设清单去掉 0.4 新增、0.3 没有的 `progress-updates`（保留 planning/plan-mode、tool-cordis、tool-document，
+  0.3.0-rc.1 起就有）；workflow 行仍然不包含（0.4 已移除）；
+- `agents.createFromData` 传 `mode: 'create'`：0.3.0-rc.5 必需，0.4 接受并忽略；
+- 0.3.0-rc.5 的 fork 路径与 0.4 相同（observeSession → data.fork → createFromData），自动走现代路径；
+  更老版本自动回退旧 seed 路径；
+- verify 子插件数 27 → 26；smoke 断言 mode: create。
+
+
 ## 0.4.0 — 2026-12-29
 
 适配 DSH 0.4.0-rc.1（`engines.dsh: ^0.4.0-rc.1`）：

@@ -194,6 +194,8 @@ async function copyViaFork(ctx, input, mode, agents, presets) {
 
     try {
       await agents.createFromData(child, {
+        // 0.3.x 的 createFromData 要求显式 mode（'create' | 'restore'）；0.4 仍接受旧的 'create' 并忽略。
+        mode: 'create',
         agentOptions: readAgentOptions(ctx),
         setup: async agentCtx => {
           await presets.mount(agentCtx, mode.id)

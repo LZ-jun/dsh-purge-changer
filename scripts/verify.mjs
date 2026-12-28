@@ -35,7 +35,7 @@ note(preset !== undefined, '预设行 preset-purge')
 note(preset?.name === '@deepseek-ai/dsh-agent-preset', '预设行 name', String(preset?.name))
 const cfg = preset?.config ?? {}
 note(cfg.id === 'purge' && cfg.name === '破甲模式', '预设 id/name', `${cfg.id}/${cfg.name}`)
-note(Array.isArray(cfg.plugins) && cfg.plugins.length === 27, '子插件数（对齐 0.4 standard）', String(cfg.plugins?.length))
+note(Array.isArray(cfg.plugins) && cfg.plugins.length === 26, '子插件数（0.3-rc.5 与 0.4 交集）', String(cfg.plugins?.length))
 
 const personaRow = cfg.plugins?.find(p => p.id === 'persona')
 const personaCfg = personaRow?.config ?? {}
@@ -53,7 +53,7 @@ for (const gone of ['dsh-workflow-ptc', 'dsh-tool-workflow', 'dsh-agent-tool-pre
   note(!patchCode.includes(gone), `不含已移除模块 ${gone}`)
 }
 const engines = pkg.engines ?? {}
-note(typeof engines.dsh === 'string' && engines.dsh.startsWith('^0.4.0'), 'engines.dsh 声明', String(engines.dsh))
+note(engines.dsh === '>=0.3.0-rc.1 <0.5.0-0', 'engines.dsh 声明覆盖 0.3/0.4', String(engines.dsh))
 
 const hostRow = rows.find(r => r.id === 'purge-changer')
 note(hostRow?.name === 'dsh-purge-changer', '宿主插件行 name', String(hostRow?.name))
